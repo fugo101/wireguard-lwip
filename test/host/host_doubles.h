@@ -50,6 +50,7 @@ void sys_untimeout(sys_timeout_handler h, void *a) { (void)h; (void)a; }
 static unsigned link_up_calls;
 void netif_set_link_up(struct netif *n) { link_up_calls++; n->flags |= NETIF_FLAG_LINK_UP; }
 void netif_set_link_down(struct netif *n) { n->flags &= (u8_t)~NETIF_FLAG_LINK_UP; }
+err_t tcpip_callback(tcpip_callback_fn f, void *ctx) { f(ctx); return ERR_OK; }
 struct udp_pcb *udp_new(void) { return NULL; }
 err_t udp_bind(struct udp_pcb *p, const ip_addr_t *a, u16_t port) { (void)p; (void)a; (void)port; return ERR_OK; }
 void udp_bind_netif(struct udp_pcb *p, const struct netif *n) { (void)p; (void)n; }

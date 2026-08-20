@@ -244,6 +244,22 @@ int main(void) {
         wireguardif_shutdown(&wg); free(a);
     }
 
+    puts("== 9. a registered device is still found while a link change hides netif->state");
+    {
+        struct netif wg; struct wireguard_device *a = new_device(&wg);
+        static struct server s;
+        add_server(&wg, a, &s);
+        wireguardif_remember_device(&wg, a);
+        wg.state = NULL;                                    /* as wireguardif_netif_set_link() does on tcpip_thread */
+        clock_ms += 1000; reset_counts();
+        EXPECT(wireguardif_connect(&wg, s.idx) == ERR_OK && sent == 1 && last_wire[0] == MESSAGE_HANDSHAKE_INITIATION,
+               "BUG: wireguardif_connect() lost the device while netif->state was hidden");
+        wg.state = a;
+        wireguardif_forget_device(&wg);
+        EXPECT(wireguardif_device(&wg) == a, "control: a device that is not registered is found through netif->state");
+        wireguardif_shutdown(&wg); free(a);
+    }
+
     printf("Small fixes test: %u checks, %u failures\n", checks, failures);
     return failures != 0;
 }

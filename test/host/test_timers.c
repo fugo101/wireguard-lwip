@@ -95,6 +95,10 @@ static void reset_after_three_reject_times(bool periodic) {
     EXPECT(zero, "BUG: handshake keys stayed in memory after the reset");
     EXPECT(host_of(&pd->ip) == EP_ROAM, "a peer with no configured endpoint keeps the one it learned");
     EXPECT(ip_addr_isany(&pg->ip), "BUG: the reset moved a peer that fell back to DERP onto its dead direct endpoint");
+    /* Nothing answered g for 3 x Reject-After-Time, so the MAX_TIMER_HANDSHAKES cap has made it inactive. Re-arm a fresh
+     * retry cycle (what a new connect request does) without touching the endpoint the reset left in place. */
+    EXPECT(!pg->active, "control: the handshake retry cap gave up on the peer nothing answered");
+    pg->active = true; pg->handshake_attempts = 0;
     derp_sent = 0; sent = 0;
     run_for(&wg, 2 * REKEY_TIMEOUT, periodic);
     EXPECT(derp_sent > 0 && sent == 0, "BUG: after the reset, handshake retries for the DERP peer left on the direct path");

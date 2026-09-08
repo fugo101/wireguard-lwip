@@ -153,6 +153,9 @@ The library doesn't currently support IPv6 (neither IPv6 endpoints nor IPv6 traf
 
 Decrypted IPv6 packets received through the tunnel are dropped until IPv6 support is complete.
 
+# Handshake retries stop after about 90 seconds
+wireguardif_connect() and wireguardif_connect_derp() make a peer active. While an active peer has no session, a handshake initiation goes out every 5 seconds (`REKEY_TIMEOUT`). As in wireguard-go, this stops after `MAX_TIMER_HANDSHAKES` (17) initiations, about 90 seconds (`REKEY_ATTEMPT_TIME`): the peer is made inactive and no more initiations are sent to it. This also happens when an active peer loses its session. Outgoing traffic does not restart the retries (packets for a peer without a session are dropped), but a handshake started by the peer still completes. To try again, call wireguardif_connect() or wireguardif_connect_derp() again, for example periodically while the tunnel is down. The count restarts on that call and when a handshake this device initiated completes. Rekeying a session that is up is not capped.
+
 # Peer reset after 9 minutes without a session
 All session keys and handshake state are wiped as per the WireGuard whitepaper (§6.3). For a peer with a configured endpoint, the endpoint also goes back to the configured address. A peer without a configured endpoint keeps the address it last learned. Note that this differs from several other implementations which keeps the last learned address regardless of configured address.
 

@@ -98,6 +98,10 @@ static void reset_restores_direct(bool periodic) {
     run_for(&wg, 3 * REJECT_AFTER_TIME + 1, periodic);
     EXPECT(p->last_session_millis == 0 && host_of(&p->ip) == EP_S, "control: the reset ran and restored the configured endpoint");
     EXPECT(!p->last_rx_via_derp, "BUG: the reset set the direct endpoint but left last_rx_via_derp set");
+    /* Nothing answered our rekeys, so the MAX_TIMER_HANDSHAKES cap has made the peer inactive. Re-arm a fresh retry
+     * cycle (what a new connect request does) without touching the endpoint the reset restored. */
+    EXPECT(!p->active, "control: the handshake retry cap gave up on the peer nothing answered");
+    p->active = true; p->handshake_attempts = 0;
     reset_counts(); long pos = out_pos();
     run_for(&wg, 2 * REKEY_TIMEOUT, periodic);
     bool quiet = quiet_since(pos);

@@ -50,6 +50,7 @@
 
 // Callback function to allow system to save remote peers latest handshake timestamp
 // Called from the lwIP thread (tcpip context) - don't block here. Read the value with wireguardif_peer_greatest_timestamp() and defer any processing
+// In magicsock mode it runs in the task that calls wireguardif_inject_packet() instead
 typedef void (*wireguardif_initiation_accepted_fn)(struct netif *netif, u8_t peer_index);
 
 struct wireguardif_init_data {

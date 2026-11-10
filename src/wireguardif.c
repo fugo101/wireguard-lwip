@@ -1205,8 +1205,9 @@ static void wireguardif_tmr(void *arg) {
 				peer->handshake.valid = false;
 				peer->last_session_millis = 0;
 
-				// Revert back to the configured IP/port if these were altered - if there is no configured endpoint keep the learned one
-				if (!ip_addr_isany(&peer->connect_ip) && (peer->connect_port != 0)) {
+				// Revert back to the configured IP/port if these were altered - if there is no configured endpoint keep the learned one.
+				// A peer moved to DERP (wireguardif_connect_derp clears ip) stays on DERP: connect_ip may be a dead direct path
+				if (!ip_addr_isany(&peer->connect_ip) && (peer->connect_port != 0) && !ip_addr_isany(&peer->ip)) {
 					peer->ip = peer->connect_ip;
 					peer->port = peer->connect_port;
 				}
@@ -1276,8 +1277,9 @@ void wireguardif_periodic(struct netif *netif) {
 				peer->handshake.valid = false;
 				peer->last_session_millis = 0;
 
-				// Revert back to the configured IP/port if these were altered - if there is no configured endpoint keep the learned one
-				if (!ip_addr_isany(&peer->connect_ip) && (peer->connect_port != 0)) {
+				// Revert back to the configured IP/port if these were altered - if there is no configured endpoint keep the learned one.
+				// A peer moved to DERP (wireguardif_connect_derp clears ip) stays on DERP: connect_ip may be a dead direct path
+				if (!ip_addr_isany(&peer->connect_ip) && (peer->connect_port != 0) && !ip_addr_isany(&peer->ip)) {
 					peer->ip = peer->connect_ip;
 					peer->port = peer->connect_port;
 				}

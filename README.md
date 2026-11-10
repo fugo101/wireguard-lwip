@@ -51,7 +51,7 @@ You will need to implement a platform file that provides four functions (see wir
 - wireguard_is_under_load() - an indication of whether the system is currently under load and should generate cookie reply messages
 - wireguard_random_bytes() - a good random number generator that is able to generate random data suitable to be used as crypto keys. The example uses rand() which on POSIX systems is *not* a good choice, it is intended that you use the hardware peripheral on your platform to generate random data
 
-lwIP must currently be built with IPv6 disabled - see "IPv6 Support" below.
+IPv6 is not supported inside the tunnel - see "IPv6 Support" below.
 
 # Handshake Replay Protection Across Restarts
 
@@ -149,7 +149,7 @@ The library doesn't lock its state. Call wireguardif_peer_greatest_timestamp() a
 Always initialise the structure with `wireguardif_peer_init()`, or with `= {0}` or designated initialisers, before setting fields. A structure declared on the stack and filled in field by field without initialisation risks containing a garbage callback pointer, which the library will call.
 
 # IPv6 Support
-The library doesn't currently support IPv6 (neither IPv6 endpoints nor IPv6 traffic inside the tunnel), but this is planned for the future. It won't currently compile unless IPv6 is disabled: set `LWIP_IPV6=0` in your lwIP configuration (on ESP-IDF, where IPv6 is enabled by default, turn off `CONFIG_LWIP_IPV6` in menuconfig).
+The library doesn't currently support IPv6 (neither IPv6 endpoints nor IPv6 traffic inside the tunnel), but this is planned for the future. This fork builds against a dual-stack lwIP (`LWIP_IPV6=1`, the ESP-IDF default); only IPv4 is carried.
 
 Decrypted IPv6 packets received through the tunnel are dropped until IPv6 support is complete.
 

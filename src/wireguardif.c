@@ -599,7 +599,8 @@ static void wireguardif_process_data_message(struct wireguard_device *device, st
 							// This was a keep-alive packet
 						}
 					} else {
-						// This is a duplicate packet / replayed / too far out of order
+						// This is a duplicate packet / replayed / too far out of order: no state changes
+						WG_DEBUG("[WG_RX] DROPPED: replayed or too old, nonce=%llu\n", (unsigned long long)nonce);
 					}
 				}
 

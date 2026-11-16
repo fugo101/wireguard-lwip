@@ -16,6 +16,7 @@ idf_component_register(
     REQUIRES
         lwip
         esp_timer
+        nvs_flash
 )
 
 target_compile_definitions(${COMPONENT_LIB} PRIVATE

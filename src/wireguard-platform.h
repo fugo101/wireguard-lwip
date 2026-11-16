@@ -38,8 +38,18 @@
 #include <stdbool.h>
 
 // Peers are allocated statically inside the device structure to avoid malloc
-// Increased from 1 to support multiple Tailscale peers (16 peers for larger tailnets)
+// Increased from 1 to support multiple Tailscale peers. On ESP-IDF the count is CONFIG_WIREGUARD_MAX_PEERS (Kconfig,
+// default 16): an application tracking more peers than this cannot give the extra ones a tunnel.
+#ifndef WIREGUARD_MAX_PEERS
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
+#if defined(CONFIG_WIREGUARD_MAX_PEERS)
+#define WIREGUARD_MAX_PEERS CONFIG_WIREGUARD_MAX_PEERS
+#else
 #define WIREGUARD_MAX_PEERS 16
+#endif
+#endif
 #define WIREGUARD_MAX_SRC_IPS 2
 
 // Per device limit on accepting (valid) initiation requests - per peer

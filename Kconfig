@@ -1,0 +1,16 @@
+menu "WireGuard (wireguard_lwip)"
+
+    config WIREGUARD_MAX_PEERS
+        int "Maximum WireGuard peers per device"
+        default 16
+        range 1 64
+        help
+            Number of peer slots in each WireGuard device. Peers are allocated
+            statically inside struct wireguard_device, so every slot costs RAM
+            whether it is used or not.
+
+            An application that tracks more peers than this cannot give the
+            extra ones a tunnel; set it to at least the application's own peer
+            limit (for MicroLink, CONFIG_ML_MAX_PEERS).
+
+endmenu

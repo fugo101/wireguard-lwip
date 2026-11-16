@@ -7,8 +7,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 An ESP-IDF component (`fugo101/wireguard_lwip`) — a fork of `smartalock/wireguard-lwip`
 (BSD-3-Clause, Daniel Hope). It is a malloc-free C implementation of WireGuard that
 registers as an lwIP `netif`. The fork adds DERP relay + magicsock integration,
-16-peer support, ESP-IDF 6.x/GCC 15 compat, and lwIP thread-safety fixes. It is
-consumed by `fugo101/microlink`.
+a configurable peer count (`CONFIG_WIREGUARD_MAX_PEERS`, 1-64), ESP-IDF 6.x/GCC 15
+compat, and lwIP thread-safety fixes. It is consumed by `fugo101/microlink`.
 
 There is no standalone firmware build here — the component is compiled by the ESP-IDF
 build of a consuming project. `test/host/` holds host tests that compile the real
@@ -61,7 +61,8 @@ Platform integration is four functions declared in `wireguard-platform.h`
 implementation compiled into the component; `example/wireguard-platform.c` is the
 upstream reference sample and is excluded from the package.
 
-`WIREGUARD_MAX_PEERS` (16) and `WIREGUARD_MAX_SRC_IPS` live in `wireguard-platform.h`.
+`WIREGUARD_MAX_PEERS` and `WIREGUARD_MAX_SRC_IPS` live in `wireguard-platform.h`; on
+ESP-IDF the peer count comes from `CONFIG_WIREGUARD_MAX_PEERS` (`Kconfig`, 1-64, default 16).
 All peers are statically allocated inside `struct wireguard_device` — raising the count
 grows every device struct.
 

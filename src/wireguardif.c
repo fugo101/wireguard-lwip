@@ -603,8 +603,8 @@ static void wireguardif_process_data_message(struct wireguard_device *device, st
 				// Decrypt the packet
 				memset(pbuf->payload, 0, pbuf->tot_len);
 				bool decrypt_ok = wireguard_decrypt_packet(pbuf->payload, src, src_len, nonce, keypair);
-				WG_DEBUG("[WG_DECRYPT] result=%d, src_len=%u, nonce=%llu",
-				       decrypt_ok, (unsigned)src_len, (unsigned long long)nonce);
+				WG_DEBUG("[WG_DECRYPT] result=%d, src_len=%u, nonce=%lu",
+				       decrypt_ok, (unsigned)src_len, (unsigned long)nonce);
 				if (decrypt_ok) {
 
 					// 5.4.6 The counter is checked against the sliding window only after having verified the authentication tag
@@ -682,7 +682,7 @@ static void wireguardif_process_data_message(struct wireguard_device *device, st
 						}
 					} else {
 						// This is a duplicate packet / replayed / too far out of order: no state changes
-						WG_DEBUG("[WG_RX] DROPPED: replayed or too old, nonce=%llu", (unsigned long long)nonce);
+						WG_DEBUG("[WG_RX] DROPPED: replayed or too old, nonce=%lu", (unsigned long)nonce);
 					}
 				}
 

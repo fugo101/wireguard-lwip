@@ -18,7 +18,7 @@ build() {
     -Wno-unterminated-string-initialization -Wno-unknown-warning-option -fsanitize=address,undefined \
     -DBYTE_ORDER=__BYTE_ORDER__ -DLITTLE_ENDIAN=__ORDER_LITTLE_ENDIAN__ \
     -include "$here/port/host_sys.h" -I"$here/port" -I"$here" -I"$LWIP_SRC/include" -I"$WG_SRC" \
-    "$here/$name.c" "$WG_SRC/wireguard.c" "$WG_SRC/crypto.c" \
+    "$here/$name.c" "$WG_SRC/wireguard.c" "$WG_SRC/wireguard-filter.c" "$WG_SRC/crypto.c" \
     "$WG_SRC/crypto/refc/blake2s.c" "$WG_SRC/crypto/refc/chacha20.c" "$WG_SRC/crypto/refc/chacha20poly1305.c" \
     "$WG_SRC/crypto/refc/poly1305-donna.c" "$WG_SRC/crypto/refc/x25519.c" \
     "$LWIP_SRC/core/def.c" "$LWIP_SRC/core/ipv4/ip4_addr.c" "$LWIP_SRC/core/ipv6/ip6_addr.c" -o "$outdir/$name.$variant" || exit 2

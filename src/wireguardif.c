@@ -31,12 +31,21 @@
  */
 
 #include "wireguardif.h"
+#include "wireguard-filter.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+
+/* Serializes transport-data encryption (send counter = nonce), see wireguardif_output_to_peer(). */
+static SemaphoreHandle_t s_wg_tx_lock;
+static StaticSemaphore_t s_wg_tx_lock_buf;
 
 #include <string.h>
 #include <stdlib.h>
 
 #include "lwip/netif.h"
 #include "lwip/ip.h"
+#include "lwip/prot/ip4.h"
+#include "lwip/prot/ip6.h"
 #include "lwip/udp.h"
 #include "lwip/mem.h"
 #include "lwip/sys.h"
@@ -216,47 +225,6 @@ static void update_peer_addr(struct wireguard_peer *peer, const ip_addr_t *addr,
 	peer->last_rx_via_derp = false;
 }
 
-// Count leading 1-bits in an IPv4 netmask (e.g. 255.255.255.255 -> 32, 0.0.0.0 -> 0).
-// Used so a peer with a wide allowed_ip (e.g. an exit-node's 0.0.0.0/0 fallback route)
-// can never shadow another peer's more specific /32 route just because it happens to
-// sit earlier in the peers array.
-static int allowed_ip_prefix_len(const ip_addr_t *mask) {
-	uint32_t m = lwip_ntohl(ip_2_ip4(mask)->addr);
-	int bits = 0;
-	while (m & 0x80000000U) {
-		bits++;
-		m <<= 1;
-	}
-	return bits;
-}
-
-static struct wireguard_peer *peer_lookup_by_allowed_ip(struct wireguard_device *device, const ip_addr_t *ipaddr) {
-	// Cryptokey routing: the peer whose allowed IP is the longest prefix match for ipaddr, whatever its session state.
-	// A peer without a valid keypair must not lose its traffic to a wider route (e.g. an exit-node's 0.0.0.0/0):
-	// that peer would receive plaintext meant for someone else. wireguardif_output_to_peer() drops the packet
-	// instead (ERR_CONN); the timer keeps initiating to an active peer until its session is up.
-	struct wireguard_peer *result = NULL;
-	int result_prefix = -1;
-	struct wireguard_peer *tmp;
-	int x;
-	int y;
-	for (x=0; x < WIREGUARD_MAX_PEERS; x++) {
-		tmp = &device->peers[x];
-		if (tmp->valid) {
-			for (y=0; y < WIREGUARD_MAX_SRC_IPS; y++) {
-				if ((tmp->allowed_source_ips[y].valid) && ip_addr_netcmp(ipaddr, &tmp->allowed_source_ips[y].ip, ip_2_ip4(&tmp->allowed_source_ips[y].mask))) {
-					int prefix = allowed_ip_prefix_len(&tmp->allowed_source_ips[y].mask);
-					if (prefix > result_prefix) {
-						result = tmp;
-						result_prefix = prefix;
-					}
-				}
-			}
-		}
-	}
-	return result;
-}
-
 static bool wireguardif_can_send_initiation(struct wireguard_peer *peer) {
 	return ((peer->last_initiation_tx == 0) || (wireguard_expired(peer->last_initiation_tx, REKEY_TIMEOUT)));
 }
@@ -424,8 +392,8 @@ static err_t wireguardif_output_to_peer(struct netif *netif, struct pbuf *q, con
 
 				hdr->type = MESSAGE_TRANSPORT_DATA;
 				hdr->receiver = keypair->remote_index;
-				// Alignment required... pbuf_alloc has probably aligned data, but want to be sure
-				U64TO8_LITTLE(hdr->counter, keypair->sending_counter);
+				// Copy the plaintext first (outside the lock), then reserve the
+				// counter + encrypt under the TX lock below.
 
 				// Copy the encrypted (padded) data to the output packet - chacha20poly1305_encrypt() can encrypt data in-place which avoids call to mem_malloc
 				dst = &hdr->enc_packet[0];
@@ -438,8 +406,15 @@ static err_t wireguardif_output_to_peer(struct netif *netif, struct pbuf *q, con
 					pbuf_copy_partial(q, dst, unpadded_len, 0);
 				}
 
-				// Then encrypt
+				// SECURITY: the send counter is the AEAD nonce. Packets are encrypted
+				// from more than one task (tcpip_thread netif output and the wg_mgr
+				// task: keepalives, handshake-completion flushes), so "read counter,
+				// write header, encrypt, increment" must be atomic or two packets can
+				// be sealed under the same nonce, which breaks ChaCha20-Poly1305.
+				xSemaphoreTake(s_wg_tx_lock, portMAX_DELAY);
+				U64TO8_LITTLE(hdr->counter, keypair->sending_counter);
 				wireguard_encrypt_packet(dst, dst, padded_len, keypair);
+				xSemaphoreGive(s_wg_tx_lock);
 
 				WG_DEBUG("[WG_TX] Sending encrypted DATA packet: %u bytes, remote_idx=%lu\n",
 				       (unsigned)pbuf->tot_len, (unsigned long)hdr->receiver);
@@ -491,7 +466,7 @@ static err_t wireguardif_output(struct netif *netif, struct pbuf *q, const ip4_a
 	WG_DEBUG("[WG_OUTPUT] Looking up peer for dest %s\n", ipaddr_ntoa(&addr));
 
 
-	struct wireguard_peer *peer = peer_lookup_by_allowed_ip(device, &addr);
+	struct wireguard_peer *peer = wg_peer_lookup_by_allowed_ip(device, &addr);
 	if (peer) {
 		WG_DEBUG("[WG_OUTPUT] Found peer, peer_index=%d, valid=%d\n",
 		       (int)(peer - device->peers), peer->valid);
@@ -609,8 +584,6 @@ static void wireguardif_process_data_message(struct wireguard_device *device, st
 	uint8_t *src;
 	size_t src_len;
 	struct pbuf *pbuf;
-	struct ip_hdr *iphdr;
-	ip_addr_t dest;
 	bool dest_ok = false;
 	uint32_t now;
 	uint32_t header_len = UINT32_MAX;
@@ -669,77 +642,49 @@ static void wireguardif_process_data_message(struct wireguard_device *device, st
 						wireguardif_mark_link_up(device->netif);
 
 						if (pbuf->tot_len > 0) {
-							//4a. Once the packet payload is decrypted, the interface has a plaintext packet. If this is not an IP packet, it is dropped.
-							iphdr = (struct ip_hdr *)pbuf->payload;
-
-							// 4b. Otherwise, WireGuard checks to see if the source IP address of the plaintext inner-packet routes correspondingly in the cryptokey routing table
-							// Also check packet length!
+							// 4a. Plaintext must be a well-formed IP packet, otherwise drop.
+							// 4b. Its inner SOURCE address must route back to this same peer in the cryptokey routing table: the
+							//     longest prefix match over all peers, the same lookup as on transmit. Being inside the peer's own
+							//     allowed IPs is not enough, or a peer holding a wide route (e.g. 0.0.0.0/0) could send as any
+							//     other peer's address. The plaintext length is set by the (authenticated) peer and need not be
+							//     padded, so make sure there is a full header before reading it.
+							ip_addr_t src_ip;
+							const struct ip_hdr *iphdr = (const struct ip_hdr *)pbuf->payload;
+							const u8_t ver = IPH_V(iphdr);
 #if LWIP_IPV4
-							// The plaintext length is set by the (authenticated) peer and need not be padded so make sure there is a full header before reading it
-							if ((IPH_V(iphdr) == 4) && (pbuf->tot_len >= IP_HLEN)) {
-								// Check SOURCE IP (where packet came from) against peer's allowed IPs
-								// This is cryptokey routing: verify the inner packet source matches
-								// what this peer is allowed to send as.
-								ip_addr_t src_ip;
+							if ((ver == 4) && (pbuf->tot_len >= IP_HLEN)) {
 								ip_addr_copy_from_ip4(src_ip, iphdr->src);
-								ip_addr_copy_from_ip4(dest, iphdr->dest);
-								WG_DEBUG("[WG_RX_IP] IPv4 src=%d.%d.%d.%d dest=%d.%d.%d.%d, tot_len=%u\n",
-								       ip4_addr1_16(ip_2_ip4(&src_ip)),
-								       ip4_addr2_16(ip_2_ip4(&src_ip)),
-								       ip4_addr3_16(ip_2_ip4(&src_ip)),
-								       ip4_addr4_16(ip_2_ip4(&src_ip)),
-								       ip4_addr1_16(ip_2_ip4(&dest)),
-								       ip4_addr2_16(ip_2_ip4(&dest)),
-								       ip4_addr3_16(ip_2_ip4(&dest)),
-								       ip4_addr4_16(ip_2_ip4(&dest)),
-								       (unsigned)pbuf->tot_len);
-								// The source must route back to this very peer: the longest prefix match in the whole table, the same
-								// lookup as on transmit. Being inside the peer's own allowed IPs is not enough, or a peer holding a
-								// wide route (e.g. 0.0.0.0/0) could send as any other peer's address.
-								if (peer_lookup_by_allowed_ip(device, &src_ip) == peer) {
-									dest_ok = true;
-									header_len = PP_NTOHS(IPH_LEN(iphdr));
-									WG_DEBUG("[WG_RX_IP] Allowed (src routes to this peer), header_len=%u\n", (unsigned)header_len);
-								} else {
-									WG_DEBUG("[WG_RX_IP] DROPPED: src IP does not route to this peer\n");
-								}
+								header_len = PP_NTOHS(IPH_LEN(iphdr));
+								dest_ok = (header_len >= IP_HLEN) && wg_peer_allowed_source(device, peer, &src_ip);
+								WG_DEBUG("[WG_RX_IP] IPv4 src=%s tot_len=%u header_len=%u allowed=%d\n",
+								       ipaddr_ntoa(&src_ip), (unsigned)pbuf->tot_len, (unsigned)header_len, dest_ok);
 							}
 #endif /* LWIP_IPV4 */
 #if LWIP_IPV6
-							if ((IP_HDR_GET_VERSION(pbuf->payload) == 6) && (pbuf->tot_len >= IP6_HLEN)) {
-								struct ip6_hdr *ip6hdr = (struct ip6_hdr *)pbuf->payload;
-								ip_addr_t src_ip;
+							if ((ver == 6) && (pbuf->tot_len >= IP6_HLEN)) {
+								const struct ip6_hdr *ip6hdr = (const struct ip6_hdr *)pbuf->payload;
 								ip_addr_copy_from_ip6_packed(src_ip, ip6hdr->src);
-								// match src_ip against the peer's IPv6 allowed prefixes, then:
 								header_len = IP6H_PLEN(ip6hdr) + IP6_HLEN;
-
-								// TODO: IPV6 support for route filtering - drop everything until support is added
-								// The allowed-IP table holds IPv4 prefixes only, so the source cannot be checked against it
-								dest_ok = false;
-								WG_DEBUG("[WG_RX_IP] DROPPED: inner IPv6 is not supported\n");
+								dest_ok = wg_peer_allowed_source(device, peer, &src_ip);
 							}
 #endif /* LWIP_IPV6 */
-							if (header_len <= pbuf->tot_len) {
-
-								// 5. If the plaintext packet has not been dropped, it is inserted into the receive queue of the wg0 interface.
-								if (dest_ok) {
-									// Send packet to be processed by LWIP
-									WG_DEBUG("[WG_RX_IP] Passing %u bytes to IP layer\n", (unsigned)pbuf->tot_len);
-									// Enter the lwIP core ONLY from the tcpip_thread. netif->input is
-									// tcpip_input (set in ml_wg_mgr): posting the packet defers ip_input
-									// to the tcpip_thread. Calling ip_input() directly here runs on the
-									// wg_mgr task and races the tcpip_thread's WiFi TCP processing ->
-									// unsynchronized pbuf/PCB access -> double-free crash (pbuf.c:753).
-									if (device->netif->input(pbuf, device->netif) == ERR_OK) {
-										pbuf = NULL;  // ownership handed to the tcpip_thread queue
-									}  // else: still ours -> freed by pbuf_free() at the end of this block
-								} else {
-									WG_DEBUG("[WG_RX_IP] DROPPED: dest_ok=false\n");
-								}
-							} else {
+							if (!dest_ok) {
+								WG_DEBUG("[WG_RX_IP] DROPPED: v%u inner source not routed to this peer (or malformed)\n", (unsigned)ver);
+							} else if (header_len > pbuf->tot_len) {
 								// IP header is corrupt or lied about packet size
 								WG_DEBUG("[WG_RX_IP] DROPPED: header_len=%u > tot_len=%u\n",
 								       (unsigned)header_len, (unsigned)pbuf->tot_len);
+							} else {
+								// 5. If the plaintext packet has not been dropped, it is inserted into the receive queue of the wg0 interface.
+								WG_DEBUG("[WG_RX_IP] Passing %u bytes to IP layer\n", (unsigned)pbuf->tot_len);
+								// Enter the lwIP core ONLY from the tcpip_thread. netif->input is
+								// tcpip_input (set in ml_wg_mgr): posting the packet defers ip_input
+								// to the tcpip_thread. Calling ip_input() directly here runs on the
+								// wg_mgr task and races the tcpip_thread's WiFi TCP processing ->
+								// unsynchronized pbuf/PCB access -> double-free crash (pbuf.c:753).
+								if (device->netif->input(pbuf, device->netif) == ERR_OK) {
+									pbuf = NULL;  // ownership handed to the tcpip_thread queue
+								}  // else: still ours -> freed by pbuf_free() at the end of this block
 							}
 						} else {
 							// This was a keep-alive packet
@@ -754,7 +699,6 @@ static void wireguardif_process_data_message(struct wireguard_device *device, st
 					pbuf_free(pbuf);
 				}
 			}
-
 
 		} else {
 			// After the current secure session is Reject-After-Time seconds old WireGuard will refuse to send or receive any more transport data
@@ -1496,6 +1440,9 @@ void wireguardif_periodic(struct netif *netif) {
 
 err_t wireguardif_init(struct netif *netif) {
 	err_t result;
+	if (!s_wg_tx_lock) {
+		s_wg_tx_lock = xSemaphoreCreateMutexStatic(&s_wg_tx_lock_buf);
+	}
 	struct wireguardif_init_data *init_data;
 	struct wireguard_device *device;
 	struct udp_pcb *udp;

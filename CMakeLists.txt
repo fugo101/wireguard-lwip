@@ -23,6 +23,14 @@ target_compile_definitions(${COMPONENT_LIB} PRIVATE
     WIREGUARD_CRYPTO_REFC=1
 )
 
+# Compile-time log level (CONFIG_WIREGUARD_LOG_LEVEL_*, see Kconfig). A -D is
+# seen before any esp_log.h include, unlike a #define in the sources. Default
+# adds nothing: the project's level applies, or the LOG_LOCAL_LEVEL that a
+# consumer component sets on this target from its own CMakeLists.txt.
+if(NOT CONFIG_WIREGUARD_LOG_LEVEL_DEFAULT AND DEFINED CONFIG_WIREGUARD_LOG_LEVEL)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE LOG_LOCAL_LEVEL=${CONFIG_WIREGUARD_LOG_LEVEL})
+endif()
+
 # GCC 15 errors on the sigma constant initialized as char[32] = "expand 32-byte k"
 # (32 chars, no null terminator) — a deliberate, correct pattern for this crypto code.
 set_source_files_properties(src/wireguard.c

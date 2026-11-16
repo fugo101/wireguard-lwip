@@ -167,6 +167,20 @@ wireguardif_connect() and wireguardif_connect_derp() make a peer active. While a
 # Peer reset after 9 minutes without a session
 All session keys and handshake state are wiped as per the WireGuard whitepaper (§6.3). For a peer with a configured endpoint, the endpoint also goes back to the configured address. A peer without a configured endpoint keeps the address it last learned. Note that this differs from several other implementations which keeps the last learned address regardless of configured address.
 
+# Compile-time Log Level (ESP-IDF)
+The component logs through esp_log with the tag "wg". In menuconfig, WireGuard (wireguard_lwip) → Compile-time log level (`CONFIG_WIREGUARD_LOG_LEVEL_*`) sets the highest level compiled in; messages above it are removed together with their strings. Default adds nothing, so the project's level (`CONFIG_LOG_MAXIMUM_LEVEL`) applies. The tag's run-time level still filters what is printed: `esp_log_level_set("wg", ESP_LOG_VERBOSE)` for the per-packet trace.
+
+A component that uses this one can drive the level from its own option instead, without either component's Kconfig referring to the other. In the consumer's CMakeLists.txt, after `idf_component_register()` with wireguard_lwip in its `REQUIRES` or `PRIV_REQUIRES` (so this component's target already exists), set it only while this component's option is at Default:
+
+```cmake
+if(CONFIG_WIREGUARD_LOG_LEVEL_DEFAULT)
+    idf_component_get_property(wg_lib wireguard_lwip COMPONENT_LIB)
+    target_compile_definitions(${wg_lib} PRIVATE LOG_LOCAL_LEVEL=${CONFIG_MY_LOG_LEVEL})
+endif()
+```
+
+When this component's own option is set to anything but Default, it wins: the guard skips the consumer's definition, which would otherwise define `LOG_LOCAL_LEVEL` a second time on the same sources (a "LOG_LOCAL_LEVEL redefined" warning, an error with `-Werror`).
+
 # More Information
 
 WireGuard&reg; was created and developed by Jason A. Donenfeld. "WireGuard" and the "WireGuard" logo are registered trademarks of Jason A. Donenfeld. See https://www.wireguard.com/ for more information

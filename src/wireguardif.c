@@ -62,7 +62,8 @@ static StaticSemaphore_t s_wg_tx_lock_buf;
 static const char *WG_TAG = "wg";
 
 // Per-packet / per-call trace. ESP_LOGV, so it is compiled out unless the
-// component is built with LOG_LOCAL_LEVEL at Verbose, and even then
+// component is built at Verbose (CONFIG_WIREGUARD_LOG_LEVEL_VERBOSE, or a
+// consumer setting LOG_LOCAL_LEVEL on this component), and even then
 // only printed after esp_log_level_set("wg", ESP_LOG_VERBOSE).
 #define WG_DEBUG(...) ESP_LOGV(WG_TAG, __VA_ARGS__)
 

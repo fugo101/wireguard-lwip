@@ -150,6 +150,9 @@ The library doesn't lock its state. Call wireguardif_peer_greatest_timestamp() a
 # Initialising struct wireguardif_peer
 Always initialise the structure with `wireguardif_peer_init()`, or with `= {0}` or designated initialisers, before setting fields. A structure declared on the stack and filled in field by field without initialisation risks containing a garbage callback pointer, which the library will call.
 
+# Tunnel MTU
+wireguardif_init() gives the netif an MTU of 1280 bytes (`WIREGUARDIF_MTU`), Tailscale's tunnel MTU. With plain WireGuard peers that expect 1420, set `netif->mtu = 1420` after netif_add() returns (netif_add() runs wireguardif_init(), and nothing in the library changes the MTU later). In a build with `LWIP_IPV6` (the ESP-IDF default) and lwIP's default `LWIP_ND6_ALLOW_RA_UPDATES`, also set `netif->mtu6 = 1420`: lwIP copies it from `netif->mtu` only inside netif_add() and on link down.
+
 # IPv6 Support
 The library doesn't currently support IPv6 (neither IPv6 endpoints nor IPv6 traffic inside the tunnel), but this is planned for the future. This fork builds against a dual-stack lwIP (`LWIP_IPV6=1`, the ESP-IDF default); only IPv4 is carried.
 

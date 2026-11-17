@@ -718,10 +718,43 @@ static void wireguardif_process_data_message(struct wireguard_device *device, st
 				// (keypair_update/destroy on another task), so it is re-validated by its index before the replay window or
 				// any other state is updated.
 				bool fresh = false;
+				u8_t ver = 0;
 				if (decrypt_ok) {
+					// 4a. Plaintext must be a well-formed IP packet, otherwise drop. The plaintext length is set by the
+					//     (authenticated) peer and need not be padded, so make sure there is a full header before reading it.
+					//     Parsed here (pure) so that 4b can run under the lock below.
+					ip_addr_t src_ip;
+					bool have_src = false;
+					if (pbuf->tot_len > 0) {
+						const struct ip_hdr *iphdr = (const struct ip_hdr *)pbuf->payload;
+						ver = IPH_V(iphdr);
+#if LWIP_IPV4
+						if ((ver == 4) && (pbuf->tot_len >= IP_HLEN)) {
+							ip_addr_copy_from_ip4(src_ip, iphdr->src);
+							header_len = PP_NTOHS(IPH_LEN(iphdr));
+							have_src = (header_len >= IP_HLEN);
+						}
+#endif /* LWIP_IPV4 */
+#if LWIP_IPV6
+						if ((ver == 6) && (pbuf->tot_len >= IP6_HLEN)) {
+							const struct ip6_hdr *ip6hdr = (const struct ip6_hdr *)pbuf->payload;
+							ip_addr_copy_from_ip6_packed(src_ip, ip6hdr->src);
+							header_len = IP6H_PLEN(ip6hdr) + IP6_HLEN;
+							have_src = true;
+						}
+#endif /* LWIP_IPV6 */
+					}
+
 					wg_state_lock();
 					if (keypair->valid && (keypair->local_index == idx) && wireguard_check_replay(keypair, nonce)) {
 						fresh = true;
+
+						// 4b. The inner SOURCE address must route back to this same peer in the cryptokey routing table: the
+						//     longest prefix match over all peers, the same lookup as on transmit. Being inside the peer's own
+						//     allowed IPs is not enough, or a peer holding a wide route (e.g. 0.0.0.0/0) could send as any
+						//     other peer's address. Under the lock, so a concurrent remove + re-add of this slot can't have
+						//     the check run against the next occupant's allowed IPs.
+						dest_ok = have_src && wg_peer_allowed_source(device, peer, &src_ip);
 
 						// 3. Since the packet has authenticated correctly, the source IP of the outer UDP/IP packet is used to update the endpoint for peer TrMv...WXX0.
 						// Update the peer location. DERP-delivered packets (0.0.0.0) only mark the peer as reached over DERP.
@@ -749,32 +782,6 @@ static void wireguardif_process_data_message(struct wireguard_device *device, st
 					wireguardif_mark_link_up(device->netif);
 
 					if (pbuf->tot_len > 0) {
-						// 4a. Plaintext must be a well-formed IP packet, otherwise drop.
-						// 4b. Its inner SOURCE address must route back to this same peer in the cryptokey routing table: the
-						//     longest prefix match over all peers, the same lookup as on transmit. Being inside the peer's own
-						//     allowed IPs is not enough, or a peer holding a wide route (e.g. 0.0.0.0/0) could send as any
-						//     other peer's address. The plaintext length is set by the (authenticated) peer and need not be
-						//     padded, so make sure there is a full header before reading it.
-						ip_addr_t src_ip;
-						const struct ip_hdr *iphdr = (const struct ip_hdr *)pbuf->payload;
-						const u8_t ver = IPH_V(iphdr);
-#if LWIP_IPV4
-						if ((ver == 4) && (pbuf->tot_len >= IP_HLEN)) {
-							ip_addr_copy_from_ip4(src_ip, iphdr->src);
-							header_len = PP_NTOHS(IPH_LEN(iphdr));
-							dest_ok = (header_len >= IP_HLEN) && wg_peer_allowed_source(device, peer, &src_ip);
-							WG_DEBUG("[WG_RX_IP] IPv4 src=%s tot_len=%u header_len=%u allowed=%d",
-							       ipaddr_ntoa(&src_ip), (unsigned)pbuf->tot_len, (unsigned)header_len, dest_ok);
-						}
-#endif /* LWIP_IPV4 */
-#if LWIP_IPV6
-						if ((ver == 6) && (pbuf->tot_len >= IP6_HLEN)) {
-							const struct ip6_hdr *ip6hdr = (const struct ip6_hdr *)pbuf->payload;
-							ip_addr_copy_from_ip6_packed(src_ip, ip6hdr->src);
-							header_len = IP6H_PLEN(ip6hdr) + IP6_HLEN;
-							dest_ok = wg_peer_allowed_source(device, peer, &src_ip);
-						}
-#endif /* LWIP_IPV6 */
 						if (!dest_ok) {
 							WG_DEBUG("[WG_RX_IP] DROPPED: v%u inner source not routed to this peer (or malformed)", (unsigned)ver);
 						} else if (header_len > pbuf->tot_len) {
@@ -1397,13 +1404,16 @@ err_t wireguardif_add_peer(struct netif *netif, struct wireguardif_peer *p, u8_t
 					} else {
 						peer->keepalive_interval = p->keep_alive;
 					}
-					if (peer_add_ip(peer, p->allowed_ip, p->allowed_mask)) {
-						device_remove_ip_from_others(device, peer, &p->allowed_ip, &p->allowed_mask);
-					}
+					bool owns_ip = peer_add_ip(peer, p->allowed_ip, p->allowed_mask);
 					memcpy(peer->greatest_timestamp, p->greatest_timestamp, sizeof(peer->greatest_timestamp));
 					peer->remote_initiation_accepted = p->remote_initiation_accepted;
 
 					wg_state_lock();
+					// The other peers are live: the inbound source check reads their
+					// allowed IPs under this lock.
+					if (owns_ip) {
+						device_remove_ip_from_others(device, peer, &p->allowed_ip, &p->allowed_mask);
+					}
 					peer->valid = true;
 					wg_state_unlock();
 					result = ERR_OK;

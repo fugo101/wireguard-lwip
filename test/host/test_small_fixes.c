@@ -243,7 +243,8 @@ int main(void) {
         run_for(&wg, 2, true);
         EXPECT(pos < 0 || out_pos() > pos, "control: it is reported again after REKEY_TIMEOUT");
         pbuf_alloc_fails = false;
-        run_for(&wg, 1, true);
+        /* The initiation was built before its pbuf failed, so it counts as sent: the next try is REKEY_TIMEOUT later. */
+        run_for(&wg, REKEY_TIMEOUT + 1, true);
         EXPECT(sent == 1 && last_wire[0] == MESSAGE_HANDSHAKE_INITIATION, "control: once memory is back the retry goes out");
         wireguardif_shutdown(&wg); free(a);
     }

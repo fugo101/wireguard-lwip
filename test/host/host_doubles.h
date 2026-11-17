@@ -24,6 +24,12 @@ void wireguard_tai64n_now(uint8_t *out) {
 }
 uint32_t napt_test_random(void) { return rng; }
 
+/* The tests build devices without wireguardif_init(), which is what creates wireguardif.c's locks. */
+__attribute__((constructor)) static void host_create_wg_locks(void) {
+    s_wg_tx_lock = xSemaphoreCreateMutexStatic(&s_wg_tx_lock_buf);
+    s_wg_hs_lock = xSemaphoreCreateMutexStatic(&s_wg_hs_lock_buf);
+}
+
 /* --- minimal lwIP doubles (no host networking) --- */
 static bool pbuf_alloc_fails; /* tests may set it to simulate memory exhaustion */
 struct pbuf *pbuf_alloc(pbuf_layer l, u16_t len, pbuf_type t) {

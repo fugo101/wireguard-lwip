@@ -18,7 +18,7 @@ static void establish(struct netif *wg, struct wireguard_device **out_a,
     wireguard_random_bytes(ka, 32); wireguard_random_bytes(kb, 32);
     struct wireguard_device *a = calloc(1, sizeof(*a));
     assert(wireguard_device_init(a, ka) && wireguard_device_init(b, kb));
-    a->netif = wg; a->udp_pcb = NULL; wg->state = a; wg->input = test_input;
+    a->netif = wg; a->udp_pcb = &host_udp_pcb; wg->state = a; wg->input = test_input;
     char pub_b64[64]; size_t blen = sizeof(pub_b64);
     assert(wireguard_base64_encode(b->public_key, 32, pub_b64, &blen));
     struct wireguardif_peer cfg; wireguardif_peer_init(&cfg);

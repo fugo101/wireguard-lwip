@@ -75,6 +75,9 @@ static ip_addr_t last_dst; static u16_t last_port;
 static uint8_t last_wire[256]; static size_t last_len;
 /* netif->input: in the firmware this is tcpip_input; here it counts what reaches the IP layer. */
 static err_t test_input(struct pbuf *p, struct netif *inp) { (void)inp; delivered++; pbuf_free(p); return ERR_OK; }
+/* A device's own UDP PCB, for tests whose direct sends go through udp_sendto() (a device without a PCB and without
+ * output callbacks sends nothing). */
+static struct udp_pcb host_udp_pcb;
 err_t udp_sendto(struct udp_pcb *pcb, struct pbuf *p, const ip_addr_t *dst, u16_t port) {
     (void)pcb; sent++; last_dst = *dst; last_port = port;
     last_len = p->tot_len < sizeof(last_wire) ? p->tot_len : sizeof(last_wire);

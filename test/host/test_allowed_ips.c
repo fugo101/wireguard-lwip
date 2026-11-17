@@ -89,7 +89,7 @@ int main(void) {
     struct wireguard_device *a = calloc(1, sizeof(*a));
     uint8_t ka[32]; wireguard_random_bytes(ka, 32);
     assert(wireguard_device_init(a, ka));
-    a->netif = &wg; a->udp_pcb = NULL; wg.state = a; wg.input = test_input;
+    a->netif = &wg; a->udp_pcb = &host_udp_pcb; wg.state = a; wg.input = test_input;
     static struct server b, c, d, e;
     add_server(&wg, a, &b, IN_B, 0xffffffffu, EP_B);
     add_server(&wg, a, &c, 0, 0, EP_C);

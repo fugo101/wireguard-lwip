@@ -22,7 +22,7 @@ static struct wireguard_device *new_device(struct netif *wg) {
     uint8_t k[32]; wireguard_random_bytes(k, 32);
     assert(wireguard_device_init(a, k));
     memset(wg, 0, sizeof(*wg));
-    a->netif = wg; wg->state = a; wg->input = test_input;
+    a->netif = wg; a->udp_pcb = &host_udp_pcb; wg->state = a; wg->input = test_input;
     return a;
 }
 

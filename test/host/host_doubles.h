@@ -30,6 +30,13 @@ __attribute__((constructor)) static void host_create_wg_locks(void) {
     s_wg_hs_lock = xSemaphoreCreateMutexStatic(&s_wg_hs_lock_buf);
 }
 
+/* What the removed wireguard_encrypt_packet() did, for the far side of a test session: seal under the keypair's send
+ * counter and advance it. (The device under test reserves its counter under the state lock instead.) */
+__attribute__((unused)) static void host_encrypt_packet(uint8_t *dst, const uint8_t *src, size_t src_len, struct wireguard_keypair *keypair) {
+    wireguard_aead_encrypt(dst, src, src_len, NULL, 0, keypair->sending_counter, keypair->sending_key);
+    keypair->sending_counter++;
+}
+
 /* --- minimal lwIP doubles (no host networking) --- */
 static bool pbuf_alloc_fails; /* tests may set it to simulate memory exhaustion */
 struct pbuf *pbuf_alloc(pbuf_layer l, u16_t len, pbuf_type t) {

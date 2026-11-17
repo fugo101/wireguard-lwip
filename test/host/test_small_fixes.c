@@ -69,7 +69,7 @@ static size_t make_data(struct wireguard_peer *bp, uint8_t *buf) {
     struct message_transport_data *h = (struct message_transport_data *)buf;
     memset(buf, 0, 16); h->type = MESSAGE_TRANSPORT_DATA; h->receiver = bp->curr_keypair.remote_index;
     U64TO8_LITTLE(h->counter, bp->curr_keypair.sending_counter);
-    wireguard_encrypt_packet(&h->enc_packet[0], inner, sizeof(inner), &bp->curr_keypair);
+    host_encrypt_packet(&h->enc_packet[0], inner, sizeof(inner), &bp->curr_keypair);
     return 16 + sizeof(inner) + 16;
 }
 

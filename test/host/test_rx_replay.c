@@ -52,7 +52,7 @@ static size_t make_data_from(struct wireguard_peer *bp, uint8_t *buf, uint32_t i
     struct message_transport_data *h = (struct message_transport_data *)buf;
     memset(buf, 0, 16); h->type = MESSAGE_TRANSPORT_DATA; h->receiver = bp->curr_keypair.remote_index;
     U64TO8_LITTLE(h->counter, bp->curr_keypair.sending_counter);
-    wireguard_encrypt_packet(&h->enc_packet[0], inner, sizeof(inner), &bp->curr_keypair);
+    host_encrypt_packet(&h->enc_packet[0], inner, sizeof(inner), &bp->curr_keypair);
     return 16 + sizeof(inner) + 16;
 }
 static size_t make_data(struct wireguard_peer *bp, uint8_t *buf, uint32_t inner_dst) { return make_data_from(bp, buf, 0, inner_dst); }
@@ -69,7 +69,7 @@ int main(int argc, char **argv) {
         uint8_t one = 0x45, wire[64]; struct message_transport_data *h = (struct message_transport_data *)wire;
         memset(wire, 0, 16); h->type = MESSAGE_TRANSPORT_DATA; h->receiver = bp->curr_keypair.remote_index;
         U64TO8_LITTLE(h->counter, bp->curr_keypair.sending_counter);
-        wireguard_encrypt_packet(&h->enc_packet[0], &one, 1, &bp->curr_keypair);
+        host_encrypt_packet(&h->enc_packet[0], &one, 1, &bp->curr_keypair);
         unsigned before9 = delivered; rx(a, wire, 16 + 1 + 16, ENDPOINT, 51820);
         EXPECT(delivered == before9, "a 1-byte inner packet is dropped without reading an IP header (under ASan the unpatched code aborts here)");
         teardown(&wg);
@@ -150,7 +150,7 @@ int main(int argc, char **argv) {
     memset(pkt, 0, 16); keep->type = MESSAGE_TRANSPORT_DATA;
     keep->receiver = bp->curr_keypair.remote_index;
     U64TO8_LITTLE(keep->counter, bp->curr_keypair.sending_counter);
-    wireguard_encrypt_packet(keep->enc_packet, (const uint8_t *)"", 0, &bp->curr_keypair);
+    host_encrypt_packet(keep->enc_packet, (const uint8_t *)"", 0, &bp->curr_keypair);
     clock_ms += 100; rx(a, pkt, 32, ENDPOINT, 51820);
     EXPECT(ap->last_rx == clock_ms, "control: a fresh keepalive updates the receive time");
     struct wireguard_peer saved = *ap;

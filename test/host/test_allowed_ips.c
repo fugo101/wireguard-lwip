@@ -71,7 +71,7 @@ static bool from_server(struct wireguard_device *a, struct server *s, const uint
     struct message_transport_data *h = (struct message_transport_data *)wire;
     memset(wire, 0, 16); h->type = MESSAGE_TRANSPORT_DATA; h->receiver = s->peer->curr_keypair.remote_index;
     U64TO8_LITTLE(h->counter, s->peer->curr_keypair.sending_counter);
-    wireguard_encrypt_packet(&h->enc_packet[0], inner, len, &s->peer->curr_keypair);
+    host_encrypt_packet(&h->enc_packet[0], inner, len, &s->peer->curr_keypair);
     unsigned before = delivered;
     rx(a, wire, 16 + len + 16, s->endpoint, 51820);
     return delivered == before + 1;

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT. Host test for cryptokey routing with several peers: on transmit, a packet goes to the
  * peer whose allowed IP is the longest prefix match, whatever its session state; on receive, the inner source must
- * route back to the peer that sent it, and inner IPv6 is dropped. It #includes the component's own
+ * route back to the peer that sent it, inner IPv6 included (wireguardif_add_allowed_ip). It #includes the component's own
  * wireguardif.c and uses its real handshake, AEAD, transmit and receive paths; lwIP and time are small doubles.
  * Build: see build.sh. Each "BUG:" line states what must NOT happen; controls must pass either way. */
 #include "wireguardif.c"
@@ -136,12 +136,25 @@ int main(void) {
     EXPECT(!from_server_v4(a, &c, IN_D, IN_A), "BUG: the exit node (0.0.0.0/0) sent as D's address and was accepted");
     EXPECT(!from_server_v4(a, &c, IN_B, IN_A), "BUG: the exit node (0.0.0.0/0) sent as B's address and was accepted");
 
-    puts("== 4. receive: inner IPv6 has no allowed-IP check, so it is dropped");
+    puts("== 4. receive: inner IPv6 from a peer without an IPv6 allowed IP is dropped");
     {
         uint8_t v6[48] = {0x60, 0, 0, 0, 0, 8, 17, 64};   /* version 6, payload length 8, UDP, hop limit 64 */
         v6[8] = 0xfd; v6[23] = 2; v6[24] = 0xfd; v6[39] = 1; /* fd00::2 -> fd00::1 */
         EXPECT(!from_server(a, &c, v6, sizeof(v6)), "BUG: an inner IPv6 packet from the exit node reached IP unfiltered");
         EXPECT(!from_server(a, &b, v6, sizeof(v6)), "BUG: an inner IPv6 packet from B reached IP unfiltered");
+#if LWIP_IPV6
+        ip_addr_t b6, m128;
+        memset(&b6, 0, sizeof(b6)); memset(&m128, 0, sizeof(m128));
+        IP_SET_TYPE_VAL(b6, IPADDR_TYPE_V6); IP_SET_TYPE_VAL(m128, IPADDR_TYPE_V6);
+        assert(ip6addr_aton("fd00::2", ip_2_ip6(&b6)) && ip6addr_aton("ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", ip_2_ip6(&m128)));
+        EXPECT(wireguardif_add_allowed_ip(&wg, b.idx, &b6, &m128) == ERR_OK, "control: B gets fd00::2/128");
+        EXPECT(from_server(a, &b, v6, sizeof(v6)), "an inner IPv6 packet from B's own /128 is accepted");
+        EXPECT(!from_server(a, &c, v6, sizeof(v6)), "BUG: the exit node sent as B's IPv6 address and was accepted");
+        uint8_t d_src[48]; memcpy(d_src, v6, sizeof(d_src)); d_src[23] = 4;  /* fd00::4: no peer owns it */
+        EXPECT(!from_server(a, &b, d_src, sizeof(d_src)), "BUG: B sent as an IPv6 address outside its allowed IPs and was accepted");
+        EXPECT(wireguardif_add_allowed_ip(&wg, d.idx, &b6, &m128) == ERR_OK, "control: D takes fd00::2/128");
+        EXPECT(!from_server(a, &b, v6, sizeof(v6)), "BUG: wireguardif_add_allowed_ip() left the /128 with B as well");
+#endif
     }
 
     puts("== 5. two peers with the same prefix: the last one added owns it");

@@ -1,0 +1,4 @@
+dependencies:
+  fugo101/wireguard_lwip:
+    version: "*"
+    override_path: "../../.."

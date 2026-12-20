@@ -35,3 +35,31 @@ jobs:
 
       - name: Pack component (same validation the registry runs on upload)
         run: compote -W component pack --project-dir . --name wireguard_lwip
+
+  build:
+    name: build (ESP-IDF ${{ matrix.idf }}, log level ${{ matrix.log }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Supported range is ">=5.3,<7.0" (idf_component.yml): the oldest and newest
+    # minor releases are built, plus 5.4 (GCC 14).
+    container: espressif/idf:${{ matrix.idf }}
+    strategy:
+      fail-fast: false
+      matrix:
+        idf: [ v5.3.6, v5.4.5, v6.1.1 ]
+        log: [ default, verbose ]
+    steps:
+      # override_path names the component after its directory, and the
+      # requirement in test/idf_app/main is wireguard_lwip.
+      - uses: actions/checkout@v7
+        with:
+          path: wireguard_lwip
+
+      # test/idf_app uses this checkout through override_path and builds the
+      # component with -Werror.
+      - name: Build test/idf_app (esp32s3)
+        shell: bash
+        working-directory: wireguard_lwip/test/idf_app
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.ci.${{ matrix.log }}" build

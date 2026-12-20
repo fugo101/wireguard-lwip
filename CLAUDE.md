@@ -7,8 +7,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 An ESP-IDF component (`fugo101/wireguard_lwip`) — a fork of `smartalock/wireguard-lwip`
 (BSD-3-Clause, Daniel Hope). It is a malloc-free C implementation of WireGuard that
 registers as an lwIP `netif`. The fork adds DERP relay + magicsock integration,
-a configurable peer count (`CONFIG_WIREGUARD_MAX_PEERS`, 1-64), ESP-IDF 6.x/GCC 15
-compat, and lwIP thread-safety fixes. It is consumed by `fugo101/microlink`.
+a configurable peer count (`CONFIG_WIREGUARD_MAX_PEERS`, 1-64), ESP-IDF 5.3 to 6.x
+support (GCC 15 compatible), and lwIP thread-safety fixes. It is consumed by `fugo101/microlink`.
 
 There is no standalone firmware build here — the component is compiled by the ESP-IDF
 build of a consuming project. `test/host/` holds host tests that compile the real
@@ -21,10 +21,18 @@ pip install idf-component-manager          # 3.x; the 2.5.0 bundled with IDF 6.0
 compote manifest lint idf_component.yml    # validate the component manifest
 compote -W component pack --project-dir . --name wireguard_lwip   # same validation the registry runs on upload
 OUT=<scratch dir> sh test/host/build.sh   # host tests, IPv4-only and dual-stack; needs $IDF_PATH (lwIP headers); ends "result: pass"
+git archive --prefix=wireguard_lwip/ HEAD | tar -x -C <scratch dir>   # the directory must be named wireguard_lwip (see below)
+cd <scratch dir>/wireguard_lwip/test/idf_app && idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.ci.verbose" build   # compile check (esp32s3)
 ```
 
-The two `compote` commands are what CI runs (`.github/workflows/ci.yml`); CI does not run the host tests, so run them locally. To compile-check real changes,
-build a consuming ESP-IDF project against a local override of this component.
+CI (`.github/workflows/ci.yml`) runs the two `compote` commands and builds `test/idf_app` with
+ESP-IDF 5.3, 5.4 and 6.1, each with `CONFIG_WIREGUARD_LOG_LEVEL` at Default and at Verbose
+(`sdkconfig.ci.default` / `sdkconfig.ci.verbose`). `test/idf_app` pulls this component in through
+`override_path` and builds it with `-Werror`; `override_path` names the component after its
+directory, so the checkout must be in a directory named `wireguard_lwip` (CI checks out into one). The supported range is `>=5.3,<7.0`
+(`idf_component.yml`); keep the CI matrix at its oldest and newest ends. CI does not run the host
+tests, so run them locally. To compile-check real changes in context, also build a consuming
+ESP-IDF project against a local override of this component.
 
 ## Release / publish
 

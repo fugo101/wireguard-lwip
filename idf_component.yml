@@ -2,7 +2,7 @@ version: "1.0.5"  # x-release-please-version
 description: >-
   WireGuard for lwIP, ESP-IDF port. Fork of smartalock/wireguard-lwip (BSD-3-Clause,
   Daniel Hope / floorsense.nz) maintained by FuGo — DERP relay + magicsock callbacks,
-  ESP-IDF 6.x/GCC 15 compat, up to 64 peers. Bundled with fugo101/microlink.
+  ESP-IDF 5.3 to 6.x (GCC 15 compatible), up to 64 peers. Bundled with fugo101/microlink.
 url: https://github.com/fugo101/wireguard-lwip
 repository: https://github.com/fugo101/wireguard-lwip.git
 issues: https://github.com/fugo101/wireguard-lwip/issues
@@ -14,7 +14,7 @@ tags:
 
 dependencies:
   idf:
-    version: ">=6.0,<7.0"
+    version: ">=5.3,<7.0"
 
 files:
   exclude:
@@ -23,5 +23,6 @@ files:
     # registry archive.
     - "src/crypto/cortex/**/*"
     - "example/**/*"
-    # Host-only test (clang + lwIP sources), not part of the component build.
+    # Tests, not part of the component build: test/host (clang + lwIP sources)
+    # and test/idf_app (the CI compile check).
     - "test/**/*"

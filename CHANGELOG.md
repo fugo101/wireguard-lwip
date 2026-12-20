@@ -1,5 +1,53 @@
 # Changelog
 
+## [2.0.0](https://github.com/fugo101/wireguard-lwip/compare/v1.0.5...v2.0.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* **wireguard:** wireguard_encrypt_packet() is removed. It sealed with the keypair's send counter without a lock, so concurrent senders could reuse a nonce. Send through the netif output path instead; there is no replacement.
+* **wireguard:** wireguardif_update_endpoint() and wireguardif_set_endpoint() return ERR_ARG for every IPv6 endpoint except :: (which, like 0.0.0.0, means no endpoint) (the underlay is IPv4-only; IPv6 endpoints were documented as unsupported but were accepted and sent to a garbage IPv4 destination), and IPv6 source addresses are no longer learned when a peer roams.
+* **wireguard:** wireguardif_update_endpoint() returns ERR_ARG for an endpoint that is not a usable underlay address: IPv4 0.0.0.0/8 (0.0.0.0 itself still clears the endpoint), 127.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16 or 224.0.0.0/3 (multicast, reserved, broadcast), and IPv6 fd7a:115c:a1e0::/48, ff00::/8 or ::1. A peer's endpoint is no longer moved to such a source address when an authenticated packet arrives from it.
+* **wireguardif:** the tunnel MTU default (WIREGUARDIF_MTU) is 1280, was 1420. For plain WireGuard peers that expect 1420, set netif->mtu = 1420 after netif_add() returns (wireguardif_init() runs inside it and nothing later resets the MTU). With LWIP_IPV6 and lwIP's default LWIP_ND6_ALLOW_RA_UPDATES, set netif->mtu6 = 1420 too: lwIP copies it from netif->mtu only in netif_add() and on link down.
+* **wireguard:** an active peer without a session now stops retrying after MAX_TIMER_HANDSHAKES initiations (~90 s, as wireguard-go does) and peer->active is cleared; outgoing traffic does not restart it. Call wireguardif_connect() or wireguardif_connect_derp() again to retry (e.g. periodically while the tunnel is down).
+
+### Features
+
+* **build:** add a WIREGUARD_LOG_LEVEL compile-time log level ([9e71c50](https://github.com/fugo101/wireguard-lwip/commit/9e71c501d93db3946fb18905e44f44f569c772ad))
+* **build:** support ESP-IDF 5.3 and later ([e5a6218](https://github.com/fugo101/wireguard-lwip/commit/e5a62185213ab2bd0c20ec712998144b4efd5725))
+* **platform:** make WIREGUARD_MAX_PEERS configurable through Kconfig ([11a0a13](https://github.com/fugo101/wireguard-lwip/commit/11a0a133e08794ead0fa245c3d1417e1db8cbe9a))
+* **wireguardif:** add an IP packet filter hook for tailnet ACLs ([6ea7e18](https://github.com/fugo101/wireguard-lwip/commit/6ea7e18b6ee0aa33d0b91ace1dc1f2c0ad46ffdb))
+* **wireguardif:** add wireguardif_detach_outputs() for a netif that must be leaked ([f77bbd3](https://github.com/fugo101/wireguard-lwip/commit/f77bbd3ed2503b46d5edd518f8ce9739d56fbc35))
+* **wireguardif:** add wireguardif_free() to release the device behind a netif ([2a66ec5](https://github.com/fugo101/wireguard-lwip/commit/2a66ec57db1f684cec3abea5988cd0e3460ccb72))
+* **wireguardif:** add wireguardif_set_endpoint() to roam an established session ([73e36f5](https://github.com/fugo101/wireguard-lwip/commit/73e36f5dfe291cc682a5e4c5af1931e7e1badcf3))
+* **wireguardif:** route IPv6 through the tunnel and add wireguardif_add_allowed_ip() ([5156a49](https://github.com/fugo101/wireguard-lwip/commit/5156a4912dc5d29f2daf19347a5bfc1f2b90ec65))
+
+
+### Bug Fixes
+
+* **platform:** advance the timestamp floor only after it is committed to NVS ([1f16c87](https://github.com/fugo101/wireguard-lwip/commit/1f16c8753a73d48eb063b1b92d00e4d47e53c5e0))
+* **platform:** keep handshake timestamps monotonic across reboots ([c1dd278](https://github.com/fugo101/wireguard-lwip/commit/c1dd278db028144c239f433a11dea7a9250612e1))
+* **wireguard:** cap handshake-initiation retries at wireguard-go's give-up limit ([181c148](https://github.com/fugo101/wireguard-lwip/commit/181c148a0f39f6c5a3b288d252e8a8a62d80c6fd))
+* **wireguard:** count only a sendable session in the route tie-break and peer_is_up ([93bb78b](https://github.com/fugo101/wireguard-lwip/commit/93bb78b88d62226532bde2fa6d743b4ebdbe9dc0))
+* **wireguard:** fix endpoint hijack, cryptokey-routing and nonce-reuse bugs ([f1a9bab](https://github.com/fugo101/wireguard-lwip/commit/f1a9bab5ee530c5da5967978311d09cf4c15dff8))
+* **wireguardif:** avoid 64-bit printf conversions so newlib-nano works ([50e56ae](https://github.com/fugo101/wireguard-lwip/commit/50e56ae3650e2f0a005c1f59cbf91ff8ad5136c5))
+* **wireguardif:** check a received packet's inner source under the state lock ([f53f4ab](https://github.com/fugo101/wireguard-lwip/commit/f53f4ab16b0d4880d619cd86b12da242260696b4))
+* **wireguardif:** never block on the tcpip mailbox when setting the link flag ([3759d2f](https://github.com/fugo101/wireguard-lwip/commit/3759d2f677aabf579f5d6fa4e9daed43b91d84b2))
+* **wireguardif:** serialise keypair use and mutation across tasks ([97ade70](https://github.com/fugo101/wireguard-lwip/commit/97ade705975199fee7753cd28a2dc5c56c4e59eb))
+* **wireguardif:** set the netif link flag on tcpip_thread ([d6772bf](https://github.com/fugo101/wireguard-lwip/commit/d6772bf20ee47c4d93e6cc4803de30b960652e15))
+* **wireguardif:** use Tailscale's 1280-byte tunnel MTU ([5e7896d](https://github.com/fugo101/wireguard-lwip/commit/5e7896d0d2cc9e6137cbeab99fcb88466eb1026a))
+* **wireguardif:** write the handshake-control fields under the state lock everywhere ([bf3d763](https://github.com/fugo101/wireguard-lwip/commit/bf3d76314ac810015fa210b9232eee45261e0de7))
+* **wireguard:** mark the protocol constants nonstring for GCC 15 ([59ea7c7](https://github.com/fugo101/wireguard-lwip/commit/59ea7c7cf4214421d1b4f577da14b8e430aeddfc))
+* **wireguard:** never use a tunnel-internal address as a peer endpoint ([3af0f4f](https://github.com/fugo101/wireguard-lwip/commit/3af0f4f987f20e86ff2da58403c95e1068e6e557))
+* **wireguard:** reject IPv6 link-local and IPv4-mapped endpoints, IPv4-only output ([267077d](https://github.com/fugo101/wireguard-lwip/commit/267077d53144cdcfc3a36f3c4d75e6fcc767a804))
+* **wireguard:** remove the unlocked wireguard_encrypt_packet() ([033b84b](https://github.com/fugo101/wireguard-lwip/commit/033b84bde3e883e81dbfce2e37176e11fb43a589))
+
+
+### Performance Improvements
+
+* **build:** build the crypto sources with -O2 ([d07563e](https://github.com/fugo101/wireguard-lwip/commit/d07563ed124c32b9546e25b0488679b6936c0087))
+* **wireguardif:** add a zero-copy pbuf output path ([f7b5af3](https://github.com/fugo101/wireguard-lwip/commit/f7b5af36c5798d0245bb97b70fa53487b367a4b2))
+
 ## [1.0.5](https://github.com/fugo101/wireguard-lwip/compare/v1.0.4...v1.0.5) (2026-11-10)
 
 

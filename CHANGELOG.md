@@ -2,6 +2,26 @@
 
 ## [2.0.0](https://github.com/fugo101/wireguard-lwip/compare/v1.0.5...v2.0.0) (2026-12-20)
 
+### Upstream sync
+
+This release brings the fork level with both upstreams:
+
+* **[smartalock/wireguard-lwip](https://github.com/smartalock/wireguard-lwip)** — the fork is now rebased on upstream `main` (`cfba916`, 0 commits behind), so Daniel Hope's October 2026 security series is part of the history. Its fixes were already shipped in 1.0.4 (#29); the rebase only changes history. Clones of the old `main` need `git fetch && git reset --hard origin/main`; tags `v1.0.0`–`v1.0.5` still point at the old commits.
+* **[CamM2325/microlink](https://github.com/CamM2325/microlink)'s vendored copy** — 27 of its wireguard_lwip commits (CamM2325, Anton, kedimuzafer) were replayed with their authors kept and an `Upstream-Commit:` trailer; the rest were skipped because this fork already had an equivalent. Highlights:
+  * **Thread safety:** a state lock and a handshake lock serialise keypair selection, nonce reservation and every keypair change, which closes a nonce-reuse race between concurrent senders (see "Locking and Threads" in the README).
+  * **Endpoint hardening:** tunnel-internal, loopback, link-local, multicast and IPv6 endpoints are refused (an endpoint inside the tunnel made packets loop until the stack overflowed).
+  * **Handshake timestamps** stay monotonic across reboots without a clock (an NVS floor in namespace `ml_wg`, key `ts_floor`).
+  * **New:** IPv6 inside the tunnel, an IP packet filter hook for tailnet ACLs, a zero-copy pbuf output path, `wireguardif_set_endpoint()`, `wireguardif_add_allowed_ip()`, `wireguardif_free()`, `wireguardif_detach_outputs()`, configurable `WIREGUARD_MAX_PEERS` (up to 64).
+
+Kept or added by this fork on top of upstream:
+
+* All fork APIs stay: DERP relay and magicsock output, `wireguardif_inject_packet()`, `wireguardif_disconnect()`, `wireguardif_is_wireguard_packet()` and the remote greatest-timestamp callback (`remote_initiation_accepted`, `wireguardif_peer_greatest_timestamp()`), plus the fork's earlier fixes (one handshake retry per tick, reply via DERP when the last packet came via DERP, longest-prefix allowed-IP routing).
+* `netif->state` is hidden while the link flag changes, because ESP-IDF 6's global netif callback reads it as an `esp_netif_t *` when PPP and bridge support are off. Code on other tasks finds the device through a small registry (`WIREGUARDIF_MAX_DEVICES`, default 4) instead.
+* `WIREGUARD_LOG_LEVEL` is this component's own Kconfig option rather than a MicroLink symbol.
+* ESP-IDF `>=5.3,<7.0` (was `>=6.0`); CI builds 5.3, 5.4 and 6.1.
+
+**Upgrading from 1.x:** read the breaking changes below. MicroLink 3.x builds against 2.0.0 unchanged, but it depends on `^1.0.4`, so it keeps getting 1.x until it raises that range. Hardware validation was not performed for this release: it was checked with ESP-IDF builds (5.3, 5.4, 6.1) and host tests only.
+
 
 ### ⚠ BREAKING CHANGES
 

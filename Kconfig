@@ -38,9 +38,22 @@ menu "WireGuard (wireguard_lwip)"
             component's target already exists), add
 
                 if(CONFIG_WIREGUARD_LOG_LEVEL_DEFAULT)
-                    idf_component_get_property(wg_lib wireguard_lwip COMPONENT_LIB)
-                    target_compile_definitions(${wg_lib} PRIVATE LOG_LOCAL_LEVEL=<0-5>)
+                    idf_build_get_property(build_components BUILD_COMPONENTS)
+                    foreach(c ${build_components})
+                        if(c STREQUAL "wireguard_lwip" OR c MATCHES "__wireguard_lwip$")
+                            idf_component_get_property(wg_lib ${c} COMPONENT_LIB)
+                            target_compile_definitions(${wg_lib} PRIVATE LOG_LOCAL_LEVEL=<0-5>)
+                            break()
+                        endif()
+                    endforeach()
                 endif()
+
+            The loop looks the name up because it differs by source: from the
+            component registry this component is named
+            fugo101__wireguard_lwip. The component manager rewrites the short
+            name in REQUIRES and PRIV_REQUIRES, but not in
+            idf_component_get_property(), which would stop CMake with "Failed
+            to resolve component".
 
             This option wins when it is set to anything but Default: the
             guard then skips the consumer's definition, which would

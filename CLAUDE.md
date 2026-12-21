@@ -29,7 +29,11 @@ CI (`.github/workflows/ci.yml`) runs the two `compote` commands and builds `test
 ESP-IDF 5.3, 5.4 and 6.1, each with `CONFIG_WIREGUARD_LOG_LEVEL` at Default and at Verbose
 (`sdkconfig.ci.default` / `sdkconfig.ci.verbose`). `test/idf_app` pulls this component in through
 `override_path` and builds it with `-Werror`; `override_path` names the component after its
-directory, so the checkout must be in a directory named `wireguard_lwip` (CI checks out into one). The supported range is `>=5.3,<7.0`
+directory, so the checkout must be in a directory named `wireguard_lwip` (CI checks out into one).
+`test/consumer_app` consumes this component under its registry name `fugo101__wireguard_lwip`
+(so the checkout directory must be named like it): CI configures it twice (job `consumer`) to
+prove the README log-level snippet resolves the component and that the component's own level wins
+over it. The supported range is `>=5.3,<7.0`
 (`idf_component.yml`); keep the CI matrix at its oldest and newest ends. CI does not run the host
 tests, so run them locally. To compile-check real changes in context, also build a consuming
 ESP-IDF project against a local override of this component.

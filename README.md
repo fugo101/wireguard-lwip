@@ -190,10 +190,18 @@ A component that uses this one can drive the level from its own option instead, 
 
 ```cmake
 if(CONFIG_WIREGUARD_LOG_LEVEL_DEFAULT)
-    idf_component_get_property(wg_lib wireguard_lwip COMPONENT_LIB)
-    target_compile_definitions(${wg_lib} PRIVATE LOG_LOCAL_LEVEL=${CONFIG_MY_LOG_LEVEL})
+    idf_build_get_property(build_components BUILD_COMPONENTS)
+    foreach(c ${build_components})
+        if(c STREQUAL "wireguard_lwip" OR c MATCHES "__wireguard_lwip$")
+            idf_component_get_property(wg_lib ${c} COMPONENT_LIB)
+            target_compile_definitions(${wg_lib} PRIVATE LOG_LOCAL_LEVEL=${CONFIG_MY_LOG_LEVEL})
+            break()
+        endif()
+    endforeach()
 endif()
 ```
+
+The loop looks the component name up on purpose. Installed from the component registry, this component is named `fugo101__wireguard_lwip`, not `wireguard_lwip`. The component manager rewrites the short name in `REQUIRES` and `PRIV_REQUIRES`, but not in `idf_component_get_property()`, which would stop CMake with "Failed to resolve component 'wireguard_lwip'". The loop also works when the component sits in a directory named `wireguard_lwip` (git submodule, `override_path`).
 
 When this component's own option is set to anything but Default, it wins: the guard skips the consumer's definition, which would otherwise define `LOG_LOCAL_LEVEL` a second time on the same sources (a "LOG_LOCAL_LEVEL redefined" warning, an error with `-Werror`).
 

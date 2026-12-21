@@ -23,6 +23,7 @@ files:
     # registry archive.
     - "src/crypto/cortex/**/*"
     - "example/**/*"
-    # Tests, not part of the component build: test/host (clang + lwIP sources)
-    # and test/idf_app (the CI compile check).
+    # Tests, not part of the component build: test/host (clang + lwIP sources),
+    # test/idf_app (the CI compile check) and test/consumer_app (the CI check
+    # of the README log-level snippet under the registry name).
     - "test/**/*"

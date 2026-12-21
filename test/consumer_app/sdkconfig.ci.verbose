@@ -1,0 +1,2 @@
+# CONFIG_WIREGUARD_LOG_LEVEL at Verbose: the component's own option wins over the consumer's
+CONFIG_WIREGUARD_LOG_LEVEL_VERBOSE=y

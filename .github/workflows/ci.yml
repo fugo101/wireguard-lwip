@@ -63,3 +63,52 @@ jobs:
         run: |
           . "$IDF_PATH/export.sh"
           idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.ci.${{ matrix.log }}" build
+
+  consumer:
+    name: consumer snippet (ESP-IDF v6.1.1, registry-style name)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: espressif/idf:v6.1.1
+    steps:
+      # From the component registry this component is named
+      # fugo101__wireguard_lwip. test/consumer_app finds it under that name
+      # through EXTRA_COMPONENT_DIRS, so the directory must be named like it.
+      - uses: actions/checkout@v7
+        with:
+          path: fugo101__wireguard_lwip
+
+      # Configure only, no build. The consumer's CMakeLists.txt holds the
+      # README snippet. Before 2.0.1 it called idf_component_get_property()
+      # with the short name, which stops CMake on a registry install. Then check
+      # the definition it sets reaches this component's compile command.
+      - name: Configure test/consumer_app, log level Default (consumer sets 2)
+        shell: bash
+        working-directory: fugo101__wireguard_lwip/test/consumer_app
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py set-target esp32s3
+          python3 - <<'PY'
+          import json
+          cmds = [e["command"] for e in json.load(open("build/compile_commands.json"))
+                  if e["file"].endswith("src/wireguardif.c")]
+          assert len(cmds) == 1, cmds
+          assert "-DLOG_LOCAL_LEVEL=2" in cmds[0].split(), cmds[0]
+          PY
+
+      # With a level set on this component the guard skips the consumer's
+      # definition: only -DLOG_LOCAL_LEVEL=5 may be present, never a second one.
+      - name: Configure test/consumer_app, log level Verbose (guard skips consumer)
+        shell: bash
+        working-directory: fugo101__wireguard_lwip/test/consumer_app
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py -B build-verbose -DSDKCONFIG=sdkconfig.verbose -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.ci.verbose" set-target esp32s3
+          python3 - <<'PY'
+          import json
+          cmds = [e["command"] for e in json.load(open("build-verbose/compile_commands.json"))
+                  if e["file"].endswith("src/wireguardif.c")]
+          assert len(cmds) == 1, cmds
+          tokens = cmds[0].split()
+          assert "-DLOG_LOCAL_LEVEL=5" in tokens, cmds[0]
+          assert "-DLOG_LOCAL_LEVEL=2" not in tokens, cmds[0]
+          PY

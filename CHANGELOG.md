@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.1](https://github.com/fugo101/wireguard-lwip/compare/v2.0.0...v2.0.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **docs:** resolve the registry component name in the log-level snippet ([#35](https://github.com/fugo101/wireguard-lwip/issues/35)) ([6db1c98](https://github.com/fugo101/wireguard-lwip/commit/6db1c98d715da5622e5eeec8bfd9cfa6f7ebe745))
+
 ## [2.0.0](https://github.com/fugo101/wireguard-lwip/compare/v1.0.5...v2.0.0) (2026-12-20)
 
 ### Upstream sync
